@@ -1,26 +1,12 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
-const { spawn } = require('child_process');
 const fs = require('fs');
+const { startServer } = require('../server');
 
-let serverProcess;
+let serverInstance;
+let currentServerPort = 5000;
 
-function startServer() {
-  const serverPath = path.join(__dirname, '../server/index.js');
-  serverProcess = spawn(process.execPath, [serverPath], {
-    cwd: path.join(__dirname, '..'),
-    env: process.env,
-    stdio: 'inherit'
-  });
-
-  serverProcess.on('exit', (code) => {
-    if (code !== 0) {
-      console.error(`Jarvis API exited with code ${code}`);
-    }
-  });
-}
-
-function createWindow() {
+function createWindow(serverPort) {
   const win = new BrowserWindow({
     width: 1420,
     height: 920,
@@ -34,12 +20,11 @@ function createWindow() {
   });
 
   const isDev = process.argv.includes('--dev');
-  const productionFile = path.join(__dirname, '../client/dist/index.html');
 
   if (isDev) {
     win.loadURL('http://localhost:5173');
   } else {
-    win.loadFile(productionFile);
+    win.loadURL(`http://127.0.0.1:${serverPort}`);
   }
 
   win.once('ready-to-show', () => {
@@ -51,9 +36,19 @@ function createWindow() {
   }
 }
 
-app.whenReady().then(() => {
-  startServer();
-  createWindow();
+app.whenReady().then(async () => {
+  const isDev = process.argv.includes('--dev');
+  let serverPort = 5000;
+
+  if (!isDev) {
+    process.env.JARVIS_SERVE_CLIENT = '1';
+    const started = await startServer(serverPort);
+    serverInstance = started.server;
+    serverPort = started.port;
+  }
+
+  currentServerPort = serverPort;
+  createWindow(serverPort);
 
   // Receive renderer logs and append to a log file in userData
   ipcMain.on('renderer-log', (event, { level, message }) => {
@@ -69,7 +64,7 @@ app.whenReady().then(() => {
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+      createWindow(currentServerPort);
     }
   });
 });
@@ -81,7 +76,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
-  if (serverProcess) {
-    serverProcess.kill();
+  if (serverInstance) {
+    serverInstance.close();
   }
 });

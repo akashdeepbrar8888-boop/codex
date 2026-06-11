@@ -1,12 +1,21 @@
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
 const { agents, tasks, projects, subsystems, addTask, getTaskState, generateResearch, generateWrite, generateCodePlan } = require('./data');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-app.get('/', (req, res) => {
+app.get('/api/status', (req, res) => {
+  res.json({ status: 'Jarvis Agent Workplace API is running' });
+});
+
+app.get('/', (req, res, next) => {
+  if (process.env.JARVIS_SERVE_CLIENT === '1') {
+    next();
+    return;
+  }
   res.json({ status: 'Jarvis Agent Workplace API is running' });
 });
 
@@ -53,22 +62,39 @@ app.get('/api/subsystems', (req, res) => {
   res.json({ subsystems });
 });
 
-const port = parseInt(process.env.PORT, 10) || 5000;
-
-function startServer(currentPort) {
-  const serverInstance = app.listen(currentPort, () => {
-    console.log(`Jarvis API listening on http://localhost:${currentPort}`);
-  });
-
-  serverInstance.on('error', (error) => {
-    if (error.code === 'EADDRINUSE') {
-      const nextPort = currentPort + 1;
-      console.warn(`Port ${currentPort} in use, trying ${nextPort}...`);
-      startServer(nextPort);
-      return;
-    }
-    throw error;
+if (process.env.JARVIS_SERVE_CLIENT === '1') {
+  const clientDist = path.join(__dirname, '../client/dist');
+  app.use(express.static(clientDist));
+  app.get('*', (req, res) => {
+    res.sendFile(path.join(clientDist, 'index.html'));
   });
 }
 
-startServer(port);
+function startServer(currentPort) {
+  return new Promise((resolve, reject) => {
+    const serverInstance = app.listen(currentPort, '127.0.0.1', () => {
+      console.log(`Jarvis API listening on http://127.0.0.1:${currentPort}`);
+      resolve({ server: serverInstance, port: currentPort });
+    });
+
+    serverInstance.on('error', (error) => {
+      if (error.code === 'EADDRINUSE') {
+        const nextPort = currentPort + 1;
+        console.warn(`Port ${currentPort} in use, trying ${nextPort}...`);
+        startServer(nextPort).then(resolve).catch(reject);
+        return;
+      }
+      reject(error);
+    });
+  });
+}
+
+if (require.main === module) {
+  const port = parseInt(process.env.PORT, 10) || 5000;
+  startServer(port).catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}
+
+module.exports = { app, startServer };
