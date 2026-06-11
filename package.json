@@ -1,0 +1,43 @@
+{
+  "name": "jarvis-agent-workplace",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A futuristic AI Agent Workplace dashboard (Jarvis).",
+  "author": "akash",
+  "main": "electron/main.js",
+  "scripts": {
+    "install-all": "cd server && npm install && cd ../client && npm install",
+    "dev": "concurrently \"cd server && npm start\" \"cd client && npm run dev\"",
+    "build:client": "cd client && npm run build",
+    "electron:dev": "npm run install-all && npx kill-port 5000 5173 || true && concurrently \"cd server && npm start\" \"cd client && npm run dev\" \"npx wait-on http://localhost:5173 && electron . --dev\"",
+    "desktop:dev": "npm run electron:dev",
+    "desktop:build": "npm run build:client && electron-builder"
+  },
+  "devDependencies": {
+    "@electron/get": "^2.0.0",
+    "concurrently": "^8.2.0",
+    "electron": "^25.4.0",
+    "electron-builder": "^24.6.0",
+    "kill-port": "^1.6.0",
+    "wait-on": "^7.0.1"
+  },
+  "build": {
+    "appId": "com.jarvis.agentworkplace",
+    "productName": "Jarvis Agent Workplace",
+    "files": [
+      "electron/**/*",
+      "server/**/*",
+      "client/dist/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        "portable"
+      ]
+    }
+  }
+}
